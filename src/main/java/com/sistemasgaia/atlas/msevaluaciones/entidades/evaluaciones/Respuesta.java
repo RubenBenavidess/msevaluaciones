@@ -34,6 +34,14 @@ public class Respuesta extends EntidadAuditable {
     @Column(name = "nodo_norma_referencia", nullable = false, length = 255)
     private String nodoNormaReferencia;
 
+    /**
+     * Identificador del requerimiento específico que generó esta respuesta.
+     * Permite la trazabilidad completa cuando una consulta contiene múltiples requerimientos.
+     * Campo nullable para compatibilidad con respuestas previas.
+     */
+    @Column(name = "id_requerimiento", nullable = true)
+    private Integer requerimientoId;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "id_consulta", insertable = false, updatable = false)
     private Consulta consulta;

@@ -11,10 +11,14 @@ import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Manejador para requests autenticados pero sin permisos suficientes (403).
+ * Manejador para peticiones autenticadas pero sin permisos suficientes (HTTP 403).
+ * <p>
+ * Devuelve una respuesta JSON estructurada cuando un usuario autenticado
+ * intenta acceder a un recurso para el cual no tiene la autorización requerida.
  */
 @Component
 public class ManejadorAccesoDenegado implements AccessDeniedHandler {
@@ -30,13 +34,12 @@ public class ManejadorAccesoDenegado implements AccessDeniedHandler {
         response.setStatus(HttpStatus.FORBIDDEN.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
 
-        Map<String, Object> cuerpo = Map.of(
-                "estado", HttpStatus.FORBIDDEN.value(),
-                "error", "Acceso denegado",
-                "mensaje", "No tiene los permisos necesarios para acceder a este recurso.",
-                "ruta", request.getRequestURI(),
-                "marca_temporal", LocalDateTime.now().toString()
-        );
+        Map<String, Object> cuerpo = new LinkedHashMap<>();
+        cuerpo.put("estado", HttpStatus.FORBIDDEN.value());
+        cuerpo.put("error", "Acceso denegado");
+        cuerpo.put("mensaje", "No tiene los permisos necesarios para acceder a este recurso.");
+        cuerpo.put("ruta", request.getRequestURI());
+        cuerpo.put("marcaTemporal", LocalDateTime.now().toString());
 
         objectMapper.writeValue(response.getOutputStream(), cuerpo);
     }

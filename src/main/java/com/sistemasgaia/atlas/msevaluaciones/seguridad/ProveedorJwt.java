@@ -5,7 +5,6 @@ import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 
 import java.security.KeyFactory;
@@ -17,14 +16,21 @@ import java.util.List;
 
 /**
  * Proveedor de JWT asimétrico.
- * Solo carga la clave pública RSA para validar tokens emitidos
- * por el microservicio de autenticación .NET.
+ * <p>
+ * Solo carga la clave pública RSA para validar tokens emitidos por el microservicio de autenticación (.NET).
+ * La clave pública se obtiene de la variable de entorno JWT_CLAVE_PUBLICA (vía application.properties).
+ * <p>
+ * Claims esperados en el token:
+ * - sub: ID del usuario
+ * - rol: rol del usuario
+ * - politicas: lista de políticas
+ * - iss: emisor (validado contra jwt.emisor)
  */
 @Component
 public class ProveedorJwt {
 
     @Value("${jwt.clave-publica}")
-    private Resource recursoClavePublica;
+    private String clavePublicaPem;
 
     @Value("${jwt.emisor}")
     private String emisorEsperado;
@@ -33,8 +39,14 @@ public class ProveedorJwt {
 
     @PostConstruct
     public void init() throws Exception {
-        String contenidoPem = new String(recursoClavePublica.getInputStream().readAllBytes());
+        if (clavePublicaPem == null || clavePublicaPem.isBlank()) {
+            throw new IllegalStateException("La variable de entorno JWT_CLAVE_PUBLICA no está configurada. Es obligatoria para la validación de tokens JWT.");
+        }
 
+        // Normalizar posibles \n literales provenientes de variables de entorno
+        String contenidoPem = clavePublicaPem.replace("\\n", "\n").trim();
+
+        // Eliminar headers PEM y espacios
         String claveBase64 = contenidoPem
                 .replace("-----BEGIN PUBLIC KEY-----", "")
                 .replace("-----END PUBLIC KEY-----", "")
@@ -48,6 +60,10 @@ public class ProveedorJwt {
 
     /**
      * Valida el token y retorna los claims si es válido.
+     *
+     * @param token el JWT a validar
+     * @return los claims del token
+     * @throws JwtException si el token es inválido o está expirado
      */
     public Claims validarToken(String token) {
         return Jwts.parser()
@@ -60,6 +76,9 @@ public class ProveedorJwt {
 
     /**
      * Verifica si un token es válido sin lanzar excepción.
+     *
+     * @param token el JWT a verificar
+     * @return true si es válido, false en caso contrario
      */
     public boolean esTokenValido(String token) {
         try {
@@ -72,6 +91,9 @@ public class ProveedorJwt {
 
     /**
      * Extrae el rol del token (claim "rol").
+     *
+     * @param claims los claims del token
+     * @return el rol del usuario, o null si no está presente
      */
     public String extraerRol(Claims claims) {
         return claims.get("rol", String.class);
@@ -79,6 +101,9 @@ public class ProveedorJwt {
 
     /**
      * Extrae las políticas del token (claim "politicas").
+     *
+     * @param claims los claims del token
+     * @return lista de políticas, o lista vacía si no están presentes
      */
     @SuppressWarnings("unchecked")
     public List<String> extraerPoliticas(Claims claims) {
@@ -91,6 +116,9 @@ public class ProveedorJwt {
 
     /**
      * Extrae el ID de usuario del token (subject).
+     *
+     * @param claims los claims del token
+     * @return el ID del usuario
      */
     public String extraerIdUsuario(Claims claims) {
         return claims.getSubject();
@@ -98,6 +126,9 @@ public class ProveedorJwt {
 
     /**
      * Extrae el nombre de usuario del token (claim "nombre_usuario").
+     *
+     * @param claims los claims del token
+     * @return el nombre de usuario, o null si no está presente
      */
     public String extraerNombreUsuario(Claims claims) {
         return claims.get("nombre_usuario", String.class);

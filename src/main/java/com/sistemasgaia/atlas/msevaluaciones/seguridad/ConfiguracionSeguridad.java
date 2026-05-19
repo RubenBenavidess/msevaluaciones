@@ -14,14 +14,18 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.util.Arrays;
 import java.util.List;
 
 /**
  * Configuración central de Spring Security.
- * - JWT asimétrico (solo clave pública RSA)
- * - CORS configurable
- * - Sesión stateless
- * - Method security habilitada para @PreAuthorize
+ * <p>
+ * - JWT asimétrico (solo clave pública RSA) para validar tokens emitidos por el microservicio de autenticación.
+ * - CORS configurable vía variable de entorno CORS_ORIGENES_PERMITIDOS.
+ * - Sesión stateless: no se mantienen sesiones de servidor.
+ * - Method security habilitada para @PreAuthorize.
+ * <p>
+ * Todos los endpoints requieren autenticación; no hay rutas públicas.
  */
 @Configuration
 @EnableWebSecurity
@@ -33,7 +37,7 @@ public class ConfiguracionSeguridad {
     private final ManejadorAccesoDenegado manejadorAccesoDenegado;
 
     @Value("${cors.origenes-permitidos}")
-    private List<String> origenesPermitidos;
+    private String origenesPermitidosCrudo;
 
     public ConfiguracionSeguridad(
             FiltroJwt filtroJwt,
@@ -45,6 +49,9 @@ public class ConfiguracionSeguridad {
         this.manejadorAccesoDenegado = manejadorAccesoDenegado;
     }
 
+    /**
+     * Configura la cadena de filtros de seguridad.
+     */
     @Bean
     public SecurityFilterChain filtroSeguridad(HttpSecurity http) throws Exception {
         http
@@ -58,14 +65,7 @@ public class ConfiguracionSeguridad {
                         .accessDeniedHandler(manejadorAccesoDenegado)
                 )
                 .authorizeHttpRequests(auth -> auth
-                        // Endpoints públicos
-                        .requestMatchers(
-                                "/v3/api-docs/**",
-                                "/swagger-ui/**",
-                                "/swagger-ui.html",
-                                "/actuator/health"
-                        ).permitAll()
-                        // Todo lo demás requiere autenticación
+                        // Todo requiere autenticación; incluso Swagger y docs
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(filtroJwt, UsernamePasswordAuthenticationFilter.class);
@@ -73,10 +73,17 @@ public class ConfiguracionSeguridad {
         return http.build();
     }
 
+    /**
+     * Configura CORS a partir de la variable de entorno CORS_ORIGENES_PERMITIDOS.
+     * Si la variable está vacía, se permite cualquier origen en desarrollo
+     * (fallback seguro: lista con "*" solo si no hay configuración explícita).
+     */
     @Bean
     public CorsConfigurationSource fuenteConfiguracionCors() {
         CorsConfiguration configuracion = new CorsConfiguration();
-        configuracion.setAllowedOrigins(origenesPermitidos);
+
+        List<String> origenes = parsearOrigenes(origenesPermitidosCrudo);
+        configuracion.setAllowedOrigins(origenes);
         configuracion.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         configuracion.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
         configuracion.setExposedHeaders(List.of("Authorization"));
@@ -86,5 +93,15 @@ public class ConfiguracionSeguridad {
         UrlBasedCorsConfigurationSource fuente = new UrlBasedCorsConfigurationSource();
         fuente.registerCorsConfiguration("/**", configuracion);
         return fuente;
+    }
+
+    /**
+     * Parsea la cadena de orígenes permitidos separados por comas.
+     */
+    private List<String> parsearOrigenes(String crudo) {
+        if (crudo == null || crudo.isBlank()) {
+            return List.of("*");
+        }
+        return Arrays.asList(crudo.split(","));
     }
 }

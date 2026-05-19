@@ -18,9 +18,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Filtro que intercepta cada request, extrae el JWT del header Authorization,
+ * Filtro que intercepta cada petición HTTP, extrae el JWT del encabezado Authorization,
  * lo valida con la clave pública RSA y establece el contexto de seguridad
  * con las authorities derivadas del rol y las políticas del usuario.
+ * <p>
+ * El token es emitido por el microservicio de autenticación (.NET) y contiene:
+ * - sub: ID del usuario (UUID)
+ * - rol: rol del usuario (ej. GESTOR_NORMA, CONSULTOR, ADMIN, ANALISYA)
+ * - politicas: lista de políticas asignadas (ej. CARGAR_NORMAS, CARGAR_ARCHIVO_A_NORMA)
  */
 @Component
 public class FiltroJwt extends OncePerRequestFilter {
@@ -57,7 +62,7 @@ public class FiltroJwt extends OncePerRequestFilter {
         String rol = proveedorJwt.extraerRol(claims);
         List<String> politicas = proveedorJwt.extraerPoliticas(claims);
 
-        // Construir authorities: ROLE_ para el rol, POLITICA_ para cada política
+        // Construir authorities: prefijo ROLE_ para el rol, POLITICA_ para cada política
         List<GrantedAuthority> authorities = new ArrayList<>();
 
         if (rol != null && !rol.isBlank()) {
@@ -65,7 +70,9 @@ public class FiltroJwt extends OncePerRequestFilter {
         }
 
         for (String politica : politicas) {
-            authorities.add(new SimpleGrantedAuthority("POLITICA_" + politica.toUpperCase()));
+            if (politica != null && !politica.isBlank()) {
+                authorities.add(new SimpleGrantedAuthority("POLITICA_" + politica.toUpperCase()));
+            }
         }
 
         UsernamePasswordAuthenticationToken autenticacion =
